@@ -38,6 +38,7 @@ vendored_openssl = ["openssl/vendored"]
 # This can improve performance for Alpine builds
 enable_mimalloc = ["dep:mimalloc"]
 s3 = ["opendal/services-s3", "dep:aws-config", "dep:aws-credential-types", "dep:aws-smithy-runtime-api", "dep:anyhow", "dep:http", "dep:reqsign"]
+gcs = ["opendal/services-gcs"]
 
 # OIDC specific features
 oidc-accept-rfc3339-timestamps = ["openidconnect/accept-rfc3339-timestamps"]

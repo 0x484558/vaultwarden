@@ -514,8 +514,9 @@ make_config! {
         attachments_folder:     String, false,  auto,   |c| format!("{}/attachments", c.data_folder);
         /// Sends folder
         sends_folder:           String, false,  auto,   |c| format!("{}/sends", c.data_folder);
-        /// Temp folder |> Used for storing temporary file uploads
-        tmp_folder:             String, false,  auto,   |c| format!("{}/tmp", c.data_folder);
+        /// Temp folder |> Used for storing temporary file uploads.
+        /// For object-storage data folders (`s3://` or `gcs://`), defaults to a local OS temp path.
+        tmp_folder:             String, false,  auto,   |c| generate_tmp_folder(&c.data_folder);
         /// Templates folder
         templates_folder:       String, false,  auto,   |c| format!("{}/templates", c.data_folder);
         /// Session JWT key
@@ -1062,6 +1063,10 @@ fn validate_config(cfg: &ConfigItems, on_update: bool) -> Result<(), Error> {
         }
     }
 
+    if cfg.tmp_folder.starts_with("s3://") || cfg.tmp_folder.starts_with("gcs://") {
+        err!("`TMP_FOLDER` must be a local filesystem path");
+    }
+
     if cfg._enable_duo
         && (cfg.duo_host.is_some() || cfg.duo_ikey.is_some() || cfg.duo_skey.is_some())
         && !(cfg.duo_host.is_some() && cfg.duo_ikey.is_some() && cfg.duo_skey.is_some())
@@ -1308,6 +1313,14 @@ fn extract_url_path(url: &str) -> String {
     }
 }
 
+fn generate_tmp_folder(data_folder: &str) -> String {
+    if data_folder.starts_with("s3://") || data_folder.starts_with("gcs://") {
+        std::env::temp_dir().join("vaultwarden").to_string_lossy().to_string()
+    } else {
+        format!("{data_folder}/tmp")
+    }
+}
+
 fn generate_smtp_img_src(embed_images: bool, domain: &str) -> String {
     if embed_images {
         "cid:".to_string()
@@ -1381,6 +1394,12 @@ fn opendal_operator_for_path(path: &str) -> Result<opendal::Operator, Error> {
 
         #[cfg(s3)]
         opendal_s3_operator_for_path(path)?
+    } else if path.starts_with("gcs://") {
+        #[cfg(not(gcs))]
+        return Err(opendal::Error::new(opendal::ErrorKind::ConfigInvalid, "GCS support is not enabled").into());
+
+        #[cfg(gcs)]
+        opendal_gcs_operator_for_path(path)?
     } else {
         let builder = opendal::services::Fs::default().root(path);
         opendal::Operator::new(builder)?.finish()
@@ -1446,6 +1465,17 @@ fn opendal_s3_operator_for_path(path: &str) -> Result<opendal::Operator, Error> 
         .bucket(bucket)
         .root(url.path())
         .default_storage_class("INTELLIGENT_TIERING");
+
+    Ok(opendal::Operator::new(builder)?.finish())
+}
+
+#[cfg(gcs)]
+fn opendal_gcs_operator_for_path(path: &str) -> Result<opendal::Operator, Error> {
+    let url = Url::parse(path).map_err(|e| format!("Invalid path GCS URL path {path:?}: {e}"))?;
+
+    let bucket = url.host_str().ok_or_else(|| format!("Missing bucket name in data folder GCS URL {path:?}"))?;
+
+    let builder = opendal::services::Gcs::default().bucket(bucket).root(url.path());
 
     Ok(opendal::Operator::new(builder)?.finish())
 }
