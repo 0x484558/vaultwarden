@@ -23,6 +23,7 @@ publish.workspace = true
 
 [features]
 default = [
+    "sso",
     # "sqlite",
     # "mysql",
     # "postgresql",
@@ -38,10 +39,11 @@ vendored_openssl = ["openssl/vendored"]
 # This can improve performance for Alpine builds
 enable_mimalloc = ["dep:mimalloc"]
 s3 = ["opendal/services-s3", "dep:aws-config", "dep:aws-credential-types", "dep:aws-smithy-runtime-api", "dep:anyhow", "dep:http", "dep:reqsign"]
+sso = ["dep:openidconnect"]
 
 # OIDC specific features
-oidc-accept-rfc3339-timestamps = ["openidconnect/accept-rfc3339-timestamps"]
-oidc-accept-string-booleans = ["openidconnect/accept-string-booleans"]
+oidc-accept-rfc3339-timestamps = ["sso", "openidconnect/accept-rfc3339-timestamps"]
+oidc-accept-string-booleans = ["sso", "openidconnect/accept-string-booleans"]
 
 # Enable unstable features, requires nightly
 # Currently only used to enable rusts official ip support
@@ -117,7 +119,7 @@ job_scheduler_ng = "2.4.0"
 data-encoding = "2.10.0"
 
 # JWT library
-jsonwebtoken = { version = "10.3.0", features = ["use_pem", "rust_crypto"], default-features = false }
+jsonwebtoken = { version = "10.3.0", features = ["use_pem", "aws_lc_rs"], default-features = false }
 
 # TOTP library
 totp-lite = "2.0.1"
@@ -172,7 +174,7 @@ pastey = "0.2.1"
 governor = "0.10.4"
 
 # OIDC for SSO
-openidconnect = { version = "4.0.1", features = ["reqwest", "rustls-tls"] }
+openidconnect = { version = "4.0.1", features = ["reqwest", "rustls-tls"], optional = true }
 moka = { version = "0.12.15", features = ["future"] }
 
 # Check client versions for specific features.

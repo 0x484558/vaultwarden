@@ -1070,13 +1070,20 @@ fn validate_config(cfg: &ConfigItems, on_update: bool) -> Result<(), Error> {
     }
 
     if cfg.sso_enabled {
-        if cfg.sso_client_id.is_empty() || cfg.sso_client_secret.is_empty() || cfg.sso_authority.is_empty() {
-            err!("`SSO_CLIENT_ID`, `SSO_CLIENT_SECRET` and `SSO_AUTHORITY` must be set for SSO support")
-        }
+        #[cfg(feature = "sso")]
+        {
+            if cfg.sso_client_id.is_empty() || cfg.sso_client_secret.is_empty() || cfg.sso_authority.is_empty() {
+                err!("`SSO_CLIENT_ID`, `SSO_CLIENT_SECRET` and `SSO_AUTHORITY` must be set for SSO support")
+            }
 
-        validate_internal_sso_issuer_url(&cfg.sso_authority)?;
-        validate_internal_sso_redirect_url(&cfg.sso_callback_path)?;
-        validate_sso_master_password_policy(&cfg.sso_master_password_policy)?;
+            validate_internal_sso_issuer_url(&cfg.sso_authority)?;
+            validate_internal_sso_redirect_url(&cfg.sso_callback_path)?;
+            validate_sso_master_password_policy(&cfg.sso_master_password_policy)?;
+        }
+        #[cfg(not(feature = "sso"))]
+        {
+            err!("`SSO_ENABLED=true` requires building with the `sso` feature")
+        }
     }
 
     if cfg._enable_yubico {
@@ -1256,6 +1263,7 @@ fn validate_config(cfg: &ConfigItems, on_update: bool) -> Result<(), Error> {
     Ok(())
 }
 
+#[cfg(feature = "sso")]
 fn validate_internal_sso_issuer_url(sso_authority: &String) -> Result<openidconnect::IssuerUrl, Error> {
     match openidconnect::IssuerUrl::new(sso_authority.clone()) {
         Err(err) => err!(format!("Invalid sso_authority URL ({sso_authority}): {err}")),
@@ -1263,6 +1271,7 @@ fn validate_internal_sso_issuer_url(sso_authority: &String) -> Result<openidconn
     }
 }
 
+#[cfg(feature = "sso")]
 fn validate_internal_sso_redirect_url(sso_callback_path: &String) -> Result<openidconnect::RedirectUrl, Error> {
     match openidconnect::RedirectUrl::new(sso_callback_path.clone()) {
         Err(err) => err!(format!("Invalid sso_callback_path ({sso_callback_path} built using `domain`) URL: {err}")),
@@ -1716,10 +1725,12 @@ impl Config {
         }
     }
 
+    #[cfg(feature = "sso")]
     pub fn sso_issuer_url(&self) -> Result<openidconnect::IssuerUrl, Error> {
         validate_internal_sso_issuer_url(&self.sso_authority())
     }
 
+    #[cfg(feature = "sso")]
     pub fn sso_redirect_url(&self) -> Result<openidconnect::RedirectUrl, Error> {
         validate_internal_sso_redirect_url(&self.sso_callback_path())
     }

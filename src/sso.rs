@@ -1,21 +1,29 @@
-use std::{sync::LazyLock, time::Duration};
+use std::sync::LazyLock;
+#[cfg(feature = "sso")]
+use std::time::Duration;
 
 use chrono::Utc;
 use derive_more::{AsRef, Deref, Display, From, Into};
+#[cfg(feature = "sso")]
 use regex::Regex;
 use url::Url;
 
 use crate::{
     api::ApiResult,
     auth,
-    auth::{AuthMethod, AuthTokens, TokenWrapper, BW_EXPIRATION, DEFAULT_REFRESH_VALIDITY},
+    auth::{AuthMethod, AuthTokens, TokenWrapper, DEFAULT_REFRESH_VALIDITY},
     db::{
-        models::{Device, OIDCAuthenticatedUser, OIDCCodeWrapper, SsoAuth, SsoUser, User},
+        models::{Device, OIDCAuthenticatedUser, SsoAuth, SsoUser, User},
         DbConn,
     },
-    sso_client::Client,
     CONFIG,
 };
+#[cfg(feature = "sso")]
+use crate::auth::BW_EXPIRATION;
+#[cfg(feature = "sso")]
+use crate::db::models::OIDCCodeWrapper;
+#[cfg(feature = "sso")]
+use crate::sso_client::Client;
 
 pub static FAKE_IDENTIFIER: &str = "VW_DUMMY_IDENTIFIER_FOR_OIDC";
 
@@ -183,6 +191,7 @@ pub fn decode_state(base64_state: &str) -> ApiResult<OIDCState> {
 }
 
 // redirect_uri from: https://github.com/bitwarden/server/blob/main/src/Identity/IdentityServer/ApiClient.cs
+#[cfg(feature = "sso")]
 pub async fn authorize_url(
     state: OIDCState,
     client_challenge: OIDCCodeChallenge,
@@ -208,6 +217,17 @@ pub async fn authorize_url(
     Ok(auth_url)
 }
 
+#[cfg(not(feature = "sso"))]
+pub async fn authorize_url(
+    _state: OIDCState,
+    _client_challenge: OIDCCodeChallenge,
+    _client_id: &str,
+    _raw_redirect_uri: &str,
+    _conn: DbConn,
+) -> ApiResult<Url> {
+    err!("SSO support is not enabled in this build")
+}
+
 #[derive(
     Clone,
     Debug,
@@ -229,6 +249,7 @@ pub async fn authorize_url(
 pub struct OIDCIdentifier(String);
 
 impl OIDCIdentifier {
+    #[cfg(feature = "sso")]
     fn new(issuer: &str, subject: &str) -> Self {
         OIDCIdentifier(format!("{issuer}/{subject}"))
     }
@@ -238,6 +259,7 @@ impl OIDCIdentifier {
 //  - retrieve the user information and then only discover he needs 2FA.
 //  - second time we will rely on `SsoAuth.auth_response` since the `code` has already been exchanged.
 // The `SsoAuth` will ensure that the user is authorized only once.
+#[cfg(feature = "sso")]
 pub async fn exchange_code(
     state: &OIDCState,
     client_verifier: OIDCCodeVerifier,
@@ -310,6 +332,15 @@ pub async fn exchange_code(
     Ok((sso_auth, authenticated_user))
 }
 
+#[cfg(not(feature = "sso"))]
+pub async fn exchange_code(
+    _state: &OIDCState,
+    _client_verifier: OIDCCodeVerifier,
+    _conn: &DbConn,
+) -> ApiResult<(SsoAuth, OIDCAuthenticatedUser)> {
+    err!("SSO support is not enabled in this build")
+}
+
 // User has passed 2FA flow we can delete auth info from database
 pub async fn redeem(
     device: &Device,
@@ -351,6 +382,7 @@ pub async fn redeem(
 
 // We always return a refresh_token (with no refresh_token some secrets are not displayed in the web front).
 // If there is no SSO refresh_token, we keep the access_token to be able to call user_info to check for validity
+#[cfg(feature = "sso")]
 pub fn create_auth_tokens(
     device: &Device,
     user: &User,
@@ -419,6 +451,7 @@ fn _create_auth_tokens(
 // This endpoint is called in two case
 //  - the session is close to expiration we will try to extend it
 //  - the user is going to make an action and we check that the session is still valid
+#[cfg(feature = "sso")]
 pub async fn exchange_refresh_token(
     device: &Device,
     user: &User,
@@ -465,4 +498,14 @@ pub async fn exchange_refresh_token(
         }
         None => err!("No token present while in SSO"),
     }
+}
+
+#[cfg(not(feature = "sso"))]
+pub async fn exchange_refresh_token(
+    _device: &Device,
+    _user: &User,
+    _client_id: Option<String>,
+    _refresh_claims: auth::RefreshJwtClaims,
+) -> ApiResult<AuthTokens> {
+    err!("SSO support is not enabled in this build")
 }

@@ -56,6 +56,7 @@ mod http_client;
 mod mail;
 mod ratelimit;
 mod sso;
+#[cfg(feature = "sso")]
 mod sso_client;
 mod util;
 

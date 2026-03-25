@@ -1,3 +1,5 @@
+#![cfg(feature = "sso")]
+
 use std::{borrow::Cow, sync::LazyLock, time::Duration};
 
 use openidconnect::{core::*, reqwest, *};
